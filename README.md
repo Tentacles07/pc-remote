@@ -66,5 +66,6 @@ Put `uninstall.exe` beside `pc-remote.exe` and run it. It asks before removing V
 - [QR Code generator](https://github.com/nayuki/QR-Code-generator) by Project Nayuki (MIT)
 - [Boost](https://www.boost.org)
 - Preset layouts converted from work by mongoose_0, Savic2003 and tanuj
-
+- This project is completely vibe coded with help of claude.
+  
 This is an independent project, not affiliated with Monect, Microsoft, Sony or Nintendo.
