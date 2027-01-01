@@ -70,7 +70,7 @@ Put `uninstall.exe` beside `pc-remote.exe` and run it. It asks before removing V
   
 This is an independent project, not affiliated with Monect, Microsoft, Sony or Nintendo.
 
-##screenshot
+## Screenshots
 <img width="526" height="750" alt="Screenshot 2027-01-01 204304" src="https://github.com/user-attachments/assets/08f5f974-a264-4252-93fd-13d4f4c6a1be" />
 
 <img width="1600" height="757" alt="WhatsApp Image 2027-01-01 at 8 47 15 PM" src="https://github.com/user-attachments/assets/47fd7122-0f33-4d73-a4be-6d474c4e06df" />
