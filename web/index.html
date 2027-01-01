@@ -1,0 +1,383 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>PC Remote</title>
+<style>
+:root{--bg:#10262b;--key:#1f444c;--edge:#09171a;--ink:#e8f4f1;--hot:#ffb938}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 16px system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{display:flex;flex-direction:column;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit;background:var(--key);border:0;border-radius:10px;min-height:42px;padding:0 12px}
+header{height:58px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;overflow-x:auto;white-space:nowrap}
+header button{flex:none}
+.tab.cur{background:var(--ink);color:var(--bg)}
+#dot{flex:none;width:12px;height:12px;border-radius:50%;background:#ff6b5e}#dot.ok{background:#59e39b}
+#play,#tools{display:contents}#tools,.editing #play{display:none}.editing #tools{display:contents}
+#board{position:relative;flex:1;touch-action:none}
+.editing #board{background:radial-gradient(#ffffff30 1px,transparent 1px) 0 0/4% 4%}
+.c{position:absolute;transform:translate(-50%,-50%);min-width:48px;min-height:48px;padding:0;touch-action:none;box-shadow:0 5px 0 var(--edge);overflow:hidden}
+.c.on{background:var(--hot);color:var(--edge);box-shadow:0 1px 0 var(--edge);margin-top:4px}
+.c.pad{border-radius:22px;box-shadow:inset 0 0 0 2px #ffffff22}.c.pad.on{background:var(--key);color:var(--ink);margin:0}
+.c.stick,.c.stick.on{border-radius:50%;background:#09171a;color:#ffffff70;margin:0;box-shadow:inset 0 0 0 3px #2f6670;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:12px}
+.knob{position:absolute;left:50%;top:50%;width:52%;height:52%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 40% 35%,#5b929b,#1f444c 70%);box-shadow:0 5px 10px #000a;pointer-events:none}.c.on .knob{background:var(--hot)}
+.c.sel{outline:3px dashed var(--hot)}
+.dot{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;background:#ffb93866;pointer-events:none}
+dialog{background:var(--bg);color:var(--ink);border:2px solid var(--key);border-radius:16px;width:min(88vw,420px);padding:14px}
+dialog::backdrop{background:#000a}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.c.p{min-width:0;min-height:0;font-size:13px}.c.p.stick{aspect-ratio:1}
+</style>
+<style>
+body{background:radial-gradient(120% 90% at 50% 0,#1a2333,#080b12 70%) fixed #080b12;-webkit-tap-highlight-color:transparent}
+button,input{background:#ffffff12;border:1px solid #ffffff1f;border-radius:12px;touch-action:manipulation}
+header{height:52px;gap:4px;scrollbar-width:none;border-bottom:1px solid #ffffff12}header::-webkit-scrollbar{display:none}
+header button{min-height:36px;border-radius:18px;font-size:14px}.tab.cur{background:#e8eefc;color:#0b1020}
+.c{background:linear-gradient(#2b3650,#1a2236);box-shadow:0 4px 0 #04060b,inset 0 1px 0 #ffffff22;transition:transform .05s,background .08s}
+.c.on{background:#6ea8ff;color:#06101f;box-shadow:0 0 18px #6ea8ff99;margin:0;transform:translate(-50%,-50%) scale(.94)}
+.c[data-a="gp:a"],.c[data-a="gp:b"],.c[data-a="gp:x"],.c[data-a="gp:y"]{border-radius:50%;font-size:22px;color:var(--t);--t:#5be38a}
+.c[data-a="gp:b"]{--t:#ff6b6b}.c[data-a="gp:x"]{--t:#5aa9ff}.c[data-a="gp:y"]{--t:#ffd25a}
+.c.on[data-a^="gp:"]{color:#06101f}
+.c.pad,.c.pad.on{background:#ffffff0a;color:#ffffff80;box-shadow:inset 0 0 0 1px #ffffff22;transform:translate(-50%,-50%)}
+.c.stick,.c.stick.on{background:#05080e;box-shadow:inset 0 0 0 2px #ffffff26,inset 0 8px 24px #000;transform:translate(-50%,-50%)}
+.knob{background:radial-gradient(circle at 40% 30%,#55678f,#1d263b 70%);will-change:left,top}.c.on .knob{background:#6ea8ff}
+dialog{background:#121826;border-color:#ffffff1f}
+header{height:44px;border:0;background:none}header button{min-height:32px}#menuBtn{font-size:20px;min-width:44px}
+h4{margin:4px 0 8px;font-size:12px;opacity:.6;text-transform:uppercase}[hidden]{display:none!important}
+dialog{max-height:85vh}.btn{background:#ffffff12;border:1px solid #ffffff1f;border-radius:12px;padding:10px 12px}
+#toast{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);max-width:90vw;background:#e8eefc;color:#0b1020;padding:8px 14px;border-radius:12px;font-size:14px;pointer-events:none}#toast:empty{display:none}
+</style>
+<header>
+  <i id="dot" role="status" aria-label="Disconnected"></i><small id="ms"></small>
+  <div id="play"><button id="more" aria-label="Choose layout"></button><span style="flex:1"></span><button id="menuBtn" aria-label="Menu">⋯</button></div>
+  <div id="tools"><button id="done">Done</button><button id="add">Add</button><button id="big">Bigger</button><button id="small">Smaller</button><button id="del">Delete</button><button id="reset">Reset</button><button id="remove">Remove layout</button><label>Pointer speed <input id="speed" type="range" min="0.5" max="4" step="0.25"></label></div>
+</header>
+<main id="board"></main>
+<dialog id="picker"><div class="row" id="chips"></div><button data-close>Close</button></dialog>
+<dialog id="typer"><div class="row"><input id="words" placeholder="Text for your PC" autocomplete="off" style="flex:1"><button id="send">Send</button></div><button data-close>Close</button></dialog>
+<dialog id="layouts"><h4>Layouts</h4><div class="row" id="tabs"><button class="tab" data-t="xbox">Controller</button><button class="tab" data-t="game">Game</button><button class="tab" data-t="mouse">Mouse</button><button class="tab" data-t="media">Media</button></div><h4 id="ph">Presets</h4><div class="row" id="list"></div><h4>Your own</h4><div class="row"><input id="name" placeholder="New layout name" maxlength="20" style="flex:1;min-width:0"><button id="create">Create</button></div><div class="row"><label class="btn">Import .mlo or .json<input id="file" type="file" multiple hidden></label><button id="export">Export current</button></div><p id="note" role="alert"></p><button data-close>Close</button></dialog>
+<dialog id="menu"><div class="row"><button id="type">Type text</button><button id="edit">Edit layout</button><button id="full">Full screen</button></div><button data-close>Close</button></dialog>
+<div id="toast" role="status"></div>
+<script>
+const $ = id => document.getElementById(id), board = $('board');
+const names = {pad:'Touchpad','mouse:left':'Left click','mouse:right':'Right click','key:volup':'Vol +','key:voldown':'Vol −'};
+Object.assign(names, {'stick:move':'Move','stick:look':'Look','stick:l':'Left stick','stick:r':'Right stick'});
+const label = a => names[a] || a.split(':')[1].replace(/^./, c => c.toUpperCase());
+// [action, x%, y%, width, height] with sizes in vmin
+const X = (at) => [['gp:lt','LT'],['gp:lb','LB'],['gp:view','View'],['gp:menu','Menu'],['gp:rb','RB'],['gp:rt','RT'],['stick:l','L'],['gp:up','▲'],['gp:left','◀'],['gp:right','▶'],['gp:down','▼'],['gp:y','Y'],['gp:x','X'],['gp:b','B'],['gp:a','A'],['stick:r','R'],['gp:ls','LS'],['gp:rs','RS']].map(([a, n], i) => [a, ...at[i], n]);
+const P = {
+  xbox: X([[14,7,22,12],[38,7,22,12],[38,17,18,10],[62,17,18,10],[62,7,22,12],[86,7,22,12],[25,38,36,36],[25,66,13,13],[11,74,13,13],[39,74,13,13],[25,82,13,13],[75,28,15,15],[61,37,15,15],[89,37,15,15],[75,46,15,15],[72,74,36,36],[11,91,18,10],[89,91,18,10]]),
+  game:[['pad',50,22,90,48],['mouse:left',27,51,40,13],['mouse:right',73,51,40,13],['key:w',24,68],['key:a',8,80],['key:s',24,80],['key:d',40,80],['key:esc',62,68],['key:enter',86,68],['key:space',75,81,34]],
+  mouse:[['pad',50,40,92,110],['mouse:left',27,88,42,22],['mouse:right',73,88,42,22]],
+  media:[['key:voldown',20,35,24,24],['key:mute',50,35,24,24],['key:volup',80,35,24,24],['key:left',20,60,24,24],['key:play',50,60,28,28],['key:right',80,60,24,24]]
+};
+const L = {
+  xbox: X([[8,8,24,13],[22,8,24,13],[42,25,18,12],[58,25,18,12],[78,8,24,13],[92,8,24,13],[14,44,36,36],[31,63,13,13],[24,77,13,13],[38,77,13,13],[31,91,13,13],[86,30,15,15],[79,44,15,15],[93,44,15,15],[86,58,15,15],[68,77,36,36],[50,60,12,12],[50,85,12,12]]),
+  game:[['pad',50,40,80,58],['mouse:left',11,18,28,15],['mouse:right',89,18,28,15],['key:w',13,57,14,14],['key:a',5,80,14,14],['key:s',13,80,14,14],['key:d',21,80,14,14],['key:esc',79,55,14,14],['key:enter',92,55,14,14],['key:space',85,80,32,14]],
+  mouse:[['pad',50,50,120,90],['mouse:left',10,75,30,30],['mouse:right',90,75,30,30]],
+  media:[['key:voldown',25,30,24,24],['key:mute',50,30,24,24],['key:volup',75,30,24,24],['key:left',25,70,24,24],['key:play',50,70,28,28],['key:right',75,70,24,24]]
+};
+const item = ([a, x, y, w = 16, h = 16, n]) => ({a, x, y, w, h, n});
+const timers = new Set();
+const tiltPad = (s, x, y) => Object.assign(lane('stick' + s, l => ({t:'stick', s, x:l.x, y:l.y})), {x:Math.round(x * 32767), y:Math.round(y * 32767)});
+const center = () => { tiltPad(0, 0, 0); tiltPad(1, 0, 0); };
+let tab = 'xbox', editing = false, sel = null, layout, key, ws, ready = false, speed = 1.5;
+const lanes = {};
+function lane(id, make) {
+  const l = lanes[id] ||= {at:0, timer:0, x:0, y:0};
+  l.make = make;
+  if (l.timer) return l;
+  const flush = () => {
+    if (ready && ws.bufferedAmount > 2048) { l.timer = setTimeout(flush, 8); return; }
+    l.timer = 0; l.at = performance.now(); send(l.make(l));
+  };
+  l.timer = setTimeout(flush, Math.max(0, l.at + 8 - performance.now()));
+  return l;
+}
+function moveBy(x, y) {
+  const l = lane('move', l => { const m = {t:'move', x:l.x, y:l.y}; l.x = l.y = 0; return m; });
+  l.x += x; l.y += y;
+}
+const held = new Set(), wide = () => innerWidth > innerHeight;
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const send = m => { if (ready) ws.send(JSON.stringify(m)); };
+const press = (a, down) => { down ? held.add(a) : held.delete(a); send({t: down ? 'down' : 'up', a}); };
+const click = a => { press(a, true); press(a, false); };
+const save = () => store(key, layout);
+const defaults = () => ((wide() ? L : P)[tab] || []).map(item);
+
+function load() {
+  center(); timers.forEach(clearInterval); held.forEach(a => press(a, false));
+  key = `v2-${tab}-${wide() ? 'land' : 'port'}`;
+  layout = read(key) || read(`v2-${tab}-${wide() ? 'port' : 'land'}`); if (!Array.isArray(layout)) layout = defaults();
+  sel = null; render();
+}
+
+function render() {
+  document.body.classList.toggle('editing', editing);
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('cur', t.dataset.t === tab));
+  $('more').textContent = (tab === 'xbox' ? 'Controller' : tab.startsWith('c:') ? tab.slice(2) : tab[0].toUpperCase() + tab.slice(1)) + ' ▾';
+  board.replaceChildren(...layout.map((c, i) => {
+    const el = document.createElement('button'), pad = c.a === 'pad', points = new Map();
+    el.className = 'c' + (pad ? ' pad' : '') + (c.p ? ' p' : '') + (sel === i ? ' sel' : '');
+    el.textContent = c.n || label(c.a); el.dataset.a = c.a;
+    const stick = c.a.startsWith('stick:');
+    const knob = document.createElement('i');
+    if (stick) { el.classList.add('stick'); knob.className = 'knob'; el.append(knob); }
+    const lean = () => Object.assign(knob.style, {left: 50 + vx * 26 + '%', top: 50 + vy * 26 + '%'});
+    let vx = 0, vy = 0, timer;
+    function tilt(e) {
+      const r = el.getBoundingClientRect(), rad = r.width / 2;
+      vx = (e.clientX - r.left - rad) / rad; vy = (e.clientY - r.top - rad) / rad;
+      const len = Math.max(1, Math.hypot(vx, vy)); vx /= len; vy /= len; lean();
+      if (c.a === 'stick:l' || c.a === 'stick:r') tiltPad(c.a === 'stick:r' ? 1 : 0, vx, vy);
+      if (c.a === 'stick:move') for (const [k, on] of [['w', vy < -.35], ['s', vy > .35], ['a', vx < -.35], ['d', vx > .35]])
+        if (held.has('key:' + k) !== on) press('key:' + k, on);
+    }
+    function letGo() {
+      clearInterval(timer); timers.delete(timer); vx = vy = 0; lean();
+      if (c.a === 'stick:l' || c.a === 'stick:r') tiltPad(c.a === 'stick:r' ? 1 : 0, 0, 0);
+      if (c.a === 'stick:move') ['w','a','s','d'].forEach(k => held.has('key:' + k) && press('key:' + k, false));
+    }
+    const place = () => Object.assign(el.style, {left:c.x+'%', top:c.y+'%', width:c.p ? (c.a.startsWith('stick:') ? 'auto' : c.w+'%') : c.w+'vmin', height:c.h+(c.p ? '%' : 'vmin')});
+    place();
+    let fingers = 0, travel = 0, rx = 0, ry = 0, scroll = 0;
+    el.onpointerdown = e => {
+      if (!points.size) { fingers = travel = 0; }
+      el.setPointerCapture(e.pointerId);
+      const dot = pad && !editing ? el.appendChild(Object.assign(document.createElement('i'), {className:'dot'})) : null;
+      points.set(e.pointerId, {x:e.clientX, y:e.clientY, dot}); move(dot, e);
+      fingers = Math.max(fingers, points.size);
+      if (editing) { sel = i; [...board.children].forEach(n => n.classList.toggle('sel', n === el)); return; }
+      el.classList.add('on'); navigator.vibrate?.(12);
+      if (stick && points.size === 1) {
+        tilt(e);
+        if (c.a === 'stick:look') timers.add(timer = setInterval(() => {
+          const x = Math.round(vx * speed * 8), y = Math.round(vy * speed * 8); if (x || y) moveBy(x, y);
+        }, 16));
+      } else if (!pad && points.size === 1) press(c.a, true);
+    };
+    function move(dot, e) {
+      if (!dot) return;
+      const r = el.getBoundingClientRect();
+      dot.style.left = e.clientX - r.left + 'px'; dot.style.top = e.clientY - r.top + 'px';
+    }
+    el.onpointermove = e => {
+      const p = points.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY; move(p.dot, e);
+      travel += Math.abs(dx) + Math.abs(dy);
+      if (editing) {
+        const r = board.getBoundingClientRect(), snap = v => Math.min(96, Math.max(4, Math.round(v / 2) * 2));
+        c.x = snap((e.clientX - r.left) / r.width * 100);
+        c.y = snap((e.clientY - r.top) / r.height * 100);
+        place();
+      } else if (stick) { tilt(e);
+      } else if (pad && points.size > 1) {
+        scroll -= dy / points.size / 24;
+        const y = Math.trunc(scroll); if (y) { send({t:'scroll', y}); scroll -= y; }
+      } else if (pad) {
+        rx += dx * speed; ry += dy * speed;
+        const x = Math.trunc(rx), y = Math.trunc(ry);
+        if (x || y) { moveBy(x, y); rx -= x; ry -= y; }
+      }
+    };
+    el.onpointerup = el.onpointercancel = e => {
+      const p = points.get(e.pointerId); if (!p) return;
+      p.dot?.remove(); points.delete(e.pointerId);
+      if (points.size) return;
+      el.classList.remove('on');
+      if (editing) return save();
+      if (stick) letGo();
+      else if (!pad) press(c.a, false);
+      else if (travel < 10 && e.type === 'pointerup') click(fingers > 1 ? 'mouse:right' : 'mouse:left');
+    };
+    return el;
+  }));
+}
+
+let custom = read('custom') || [];
+const go = t => { tab = t; load(); };
+const bind = () => document.querySelectorAll('.tab').forEach(t => t.onclick = () => { $('layouts').close(); go(t.dataset.t); });
+function drawTabs() {
+  document.querySelectorAll('.mine').forEach(t => t.remove());
+  $('tabs').append(...custom.map(n => { const t = Object.assign(document.createElement('button'), {className:'tab mine', textContent:n}); t.dataset.t = 'c:' + n; return t; }));
+  [...$('list').children].forEach(b => b.hidden = custom.includes(b.textContent));
+  $('ph').hidden = $('list').children.length > 0 && [...$('list').children].every(b => b.hidden);
+  bind();
+}
+function add(name, port, land) {
+  let n = name, i = 2; while (custom.includes(n)) n = `${name} ${i++}`;
+  custom.push(n); store('custom', custom);
+  if (port) store(`v2-c:${n}-port`, port);
+  if (land) store(`v2-c:${n}-land`, land);
+  drawTabs(); go('c:' + n); $('layouts').close();
+}
+const valid = l => Array.isArray(l) && l.length <= 80 && l.every(c => c && /^(pad|stick:(move|look|l|r)|gp:[a-z]{1,5}|mouse:(left|right)|key:[a-z0-9]{1,10})$/.test(c.a) && [c.x, c.y, c.w, c.h].every(v => Number.isFinite(v) && v >= 0 && v <= 200) && (c.n === undefined || typeof c.n === 'string'));
+$('more').onclick = () => { $('note').textContent = ''; $('layouts').showModal(); };
+$('create').onclick = () => {
+  const n = $('name').value.trim(); if (!n) return;
+  $('name').value = ''; add(n, [], []); editing = true; render();
+};
+$('export').onclick = () => {
+  const name = tab.replace('c:', ''), get = o => read(`v2-${tab}-${o}`) || ({port:P, land:L}[o][tab] || []).map(item);
+  let port = get('port'), land = get('land');
+  if (!port.length) port = land; if (!land.length) land = port;
+  const url = URL.createObjectURL(new Blob([JSON.stringify({name, port, land})], {type:'application/json'}));
+  Object.assign(document.createElement('a'), {href:url, download:name + '.json'}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('remove').onclick = () => {
+  if (!tab.startsWith('c:')) { $('remove').textContent = 'Built-in tabs stay'; setTimeout(() => $('remove').textContent = 'Remove layout', 2000); return; }
+  if ($('remove').textContent !== 'Tap again to remove') { $('remove').textContent = 'Tap again to remove'; setTimeout(() => $('remove').textContent = 'Remove layout', 3000); return; }
+  custom = custom.filter(n => 'c:' + n !== tab); store('custom', custom);
+  try { ['port', 'land'].forEach(o => localStorage.removeItem(`v2-${tab}-${o}`)); } catch {}
+  $('remove').textContent = 'Remove layout'; editing = false; drawTabs(); go('xbox');
+};
+drawTabs();
+$('edit').onclick = () => { center(); timers.forEach(clearInterval); held.forEach(a => press(a, false)); editing = true; render(); };
+$('done').onclick = () => { editing = false; sel = null; render(); };
+const actions = [...'a b x y lb rb lt rt ls rs view menu up down left right'.split(' ').map(k => 'gp:' + k),'stick:l','stick:r','pad','stick:move','stick:look','mouse:left','mouse:right', ...'space enter esc tab backspace shift ctrl alt win up down left right play mute volup voldown w a s d e q r f 1 2 3'.split(' ').map(k => 'key:' + k)];
+$('chips').append(...actions.map(a => Object.assign(document.createElement('button'), {textContent:label(a), onclick() {
+  layout.push(item([a, 50, 50, a === 'pad' ? 60 : 16, a === 'pad' ? 40 : 16])); sel = layout.length - 1; save(); render(); $('picker').close();
+}})));
+$('add').onclick = () => $('picker').showModal();
+$('type').onclick = () => $('typer').showModal();
+const submit = () => { const s = $('words').value; if (s && ready) { send({t:'text', s}); $('words').value = ''; } };
+$('send').onclick = submit;
+$('words').onkeydown = e => { if (e.key === 'Enter') submit(); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+const resize = f => { const c = layout[sel]; if (!c) return; c.w = Math.max(3, c.w * f); c.h = Math.max(3, c.h * f); save(); render(); };
+$('big').onclick = () => resize(1.15);
+$('small').onclick = () => resize(1 / 1.15);
+$('del').onclick = () => { if (sel === null) return; layout.splice(sel, 1); sel = null; save(); render(); };
+let armed;
+$('reset').onclick = () => {
+  if (!armed) { $('reset').textContent = 'Tap again to reset'; armed = setTimeout(() => { armed = 0; $('reset').textContent = 'Reset'; }, 3000); return; }
+  clearTimeout(armed); armed = 0; $('reset').textContent = 'Reset'; layout = defaults(); sel = null; save(); render();
+};
+if (!document.documentElement.requestFullscreen) $('full').remove();
+else $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+speed = Number(read('speed')) || speed; $('speed').value = speed;
+$('speed').oninput = e => { speed = Number(e.target.value); store('speed', speed); };
+
+let seen = 0, sent = 0, retry = 0;
+const status = ok => { ready = ok; $('dot').classList.toggle('ok', ok); $('dot').ariaLabel = ok ? 'Connected' : 'Disconnected'; if (!ok) $('ms').textContent = ''; };
+function connect() {
+  clearTimeout(retry);
+  if (document.hidden || (ws && ws.readyState < 2)) return;
+  const sock = ws = new WebSocket(`ws://${location.host}/ws`);
+  seen = performance.now(); sent = 0;
+  sock.onopen = () => sock.send(JSON.stringify({t:'auth', token:location.hash.slice(1)}));
+  sock.onmessage = e => {
+    if (sock !== ws) return;
+    seen = performance.now(); status(true);
+    if (e.data === 'pong' && sent) { $('ms').textContent = Math.round(seen - sent) + ' ms'; sent = 0; }
+  };
+  sock.onclose = () => { if (sock !== ws) return; drop(); };
+}
+function drop() {
+  const old = ws; ws = null; status(false); held.clear(); old?.close();
+  clearTimeout(retry); retry = setTimeout(connect, 300);
+}
+setInterval(() => {
+  if (!ws) return;
+  if (performance.now() - seen > 6000) return drop();
+  if (!ready) return;
+  if (!sent) sent = performance.now();
+  send({t:'ping'});
+  // Restore controller state in case the PC released it during a stall.
+  held.forEach(a => a.startsWith('gp:') && send({t:'down', a}));
+  for (const id of ['stick0', 'stick1']) { const l = lanes[id]; if (l && (l.x || l.y)) send(l.make(l)); }
+}, 100);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return connect();
+  center(); held.forEach(a => press(a, false)); drop();
+});
+addEventListener('resize', () => { if (!$('typer').open && !key.endsWith(wide() ? 'land' : 'port')) load(); });
+load(); connect();
+</script>
+<script>
+// Converted from community .mlo layouts: Gamepad, Xbox, DualShock by mongoose_0; PlayStation by Savic2003; Nintendo by tanuj.
+const PRESETS = [["Gamepad",[["stick:l",21.4,19.0,18.5,36.5,"L"],["stick:r",75.1,19.1,18.5,36.5,"R"],["gp:left",16.3,68.4,9.6,15.0,"←"],["gp:right",36.1,68.4,9.6,15.0,"→"],["gp:up",26.3,53.0,9.6,15.0,"↑"],["gp:down",26.0,84.4,9.6,15.0,"↓"],["pad",48.4,19.0,33.8,36.5,"Touchpad"],["gp:lb",5.8,10.8,9.6,15.0,"LB"],["gp:rb",93.1,9.2,9.6,15.0,"RB"],["gp:a",70.9,84.0,9.6,15.0,"A"],["gp:b",80.5,68.4,9.6,15.0,"B"],["gp:x",61.0,68.4,9.6,15.0,"X"],["gp:y",70.6,53.2,9.6,15.0,"Y"],["gp:view",44.8,53.9,7.3,9.5,"Select"],["gp:menu",52.2,54.0,7.3,9.5,"Start"],["gp:ls",16.2,46.7,8.9,13.6,"LS"],["gp:rs",82.5,47.6,8.9,13.6,"RS"],["gp:guide",48.5,63.4,7.3,9.5,"Guide"],["mouse:left",38.6,39.8,14.2,4.8,"Left"],["mouse:right",58.3,40.2,14.2,4.8,"Right"],["gp:lt",5.8,27.3,9.6,15.0,"LT"],["gp:rt",93.1,25.6,9.6,15.0,"RT"]]],["Xbox",[["gp:lb",5.8,10.8,9.6,15.0,"LB"],["gp:lt",5.8,27.3,9.6,15.0,"LT"],["stick:l",21.5,19.2,18.5,36.5,"L"],["gp:ls",16.1,46.0,8.9,13.6,"LS"],["gp:up",26.1,53.6,9.6,15.0,"↑"],["gp:right",35.8,69.2,9.6,15.0,"→"],["gp:left",16.4,68.8,9.6,15.0,"←"],["gp:down",26.0,83.8,9.6,15.0,"↓"],["stick:r",78.9,76.4,18.5,36.5,"R"],["gp:rs",83.9,47.8,8.9,13.6,"RS"],["gp:view",43.3,14.5,7.3,9.5,"Back"],["gp:menu",53.4,14.4,7.3,9.5,"Start"],["gp:guide",48.4,25.6,7.3,9.5,"Guide"],["gp:x",61.9,29.6,9.6,15.0,"X"],["gp:a",71.5,44.9,9.6,15.0,"A"],["gp:rt",95.1,27.3,9.6,15.0,"RT"],["gp:rb",94.8,10.6,9.6,15.0,"RB"],["gp:b",81.2,29.7,9.6,15.0,"B"],["gp:y",71.5,14.1,9.6,15.0,"Y"]]],["DualShock",[["gp:lb",5.8,10.1,9.6,15.0,"LB"],["gp:lt",5.8,27.2,9.6,15.0,"LT"],["gp:rb",94.4,10.1,9.6,15.0,"RB"],["gp:rt",94.4,27.7,9.6,15.0,"RT"],["stick:l",20.9,76.0,18.5,36.5,"L"],["stick:r",78.9,76.5,18.5,36.5,"R"],["gp:ls",15.4,48.4,8.9,13.6,"LS"],["gp:rs",84.5,50.1,8.9,13.6,"RS"],["gp:up",25.8,8.5,9.6,15.0,"↑"],["gp:left",16.0,23.4,9.6,15.0,"←"],["gp:down",25.8,38.8,9.6,15.0,"↓"],["gp:right",35.7,24.0,9.6,15.0,"→"],["gp:b",83.9,23.2,9.6,15.0,"B"],["gp:y",74.3,8.5,9.6,15.0,"Y"],["gp:a",74.3,38.8,9.6,15.0,"A"],["gp:x",64.6,23.1,9.6,15.0,"X"],["pad",50.0,53.7,33.8,36.5,"Touchpad"],["gp:guide",50.0,24.7,7.3,9.5,"Guide"],["gp:view",46.3,14.6,7.3,9.5,"Back"],["gp:menu",53.7,14.6,7.3,9.5,"Start"],["mouse:left",41.5,74.9,16.8,4.8,"Left"],["mouse:right",58.5,74.8,16.8,4.8,"Right"]]],["PlayStation",[["stick:l",25.7,80.0,25.0,40.0,"L"],["stick:r",73.6,79.7,25.0,40.0,"R"],["gp:x",78.3,47.8,8.0,16.0,"□"],["gp:a",85.7,61.9,8.0,16.0,"✕"],["gp:y",85.8,33.3,8.0,16.0,"△"],["gp:b",92.8,47.8,8.0,16.0,"○"],["gp:up",13.4,37.2,8.0,16.0,"▲"],["gp:down",13.3,64.5,8.0,16.0,"▼"],["gp:left",5.5,51.1,8.0,16.0,"◀"],["gp:right",21.0,51.0,8.0,16.0,"▶"],["gp:menu",55.6,28.4,12.0,13.0,"Start"],["gp:view",43.2,28.4,12.0,13.0,"Select"],["gp:guide",49.9,43.6,11.0,18.0,"PS"],["gp:rb",74.5,10.0,17.0,19.0,"R1"],["gp:lb",24.5,10.5,17.0,19.0,"L1"],["gp:rt",91.5,10.1,17.0,19.0,"R2"],["gp:lt",7.8,10.5,17.0,19.0,"L2"],["gp:ls",6.6,90.5,11.0,18.0,"L3"],["gp:rs",92.8,90.8,11.0,18.0,"R3"]]],["Nintendo",[["gp:lt",10.5,6.5,15.0,9.0,"ZL"],["gp:rt",88.5,6.5,15.0,9.0,"ZR"],["gp:guide",49.5,6.5,15.0,9.0,"Guide"],["gp:lb",30.5,6.5,15.0,9.0,"L"],["gp:rb",68.7,6.4,15.0,9.0,"R"],["gp:y",60.8,53.8,11.0,17.0,"X"],["gp:x",49.3,72.5,11.0,17.0,"Y"],["gp:b",72.9,71.7,11.0,17.0,"A"],["gp:a",61.6,90.5,11.0,17.0,"B"],["gp:view",37.5,24.3,13.0,9.0,"−"],["gp:menu",53.5,24.5,13.0,9.0,"+"],["gp:ls",37.5,36.5,13.0,9.0,"LS"],["gp:rs",53.5,36.5,13.0,9.0,"RS"],["stick:l",17.1,36.5,25.0,40.0,"L"],["stick:r",83.0,41.4,25.0,40.0,"R"],["gp:up",27.5,65.0,3.0,16.0,"▲"],["gp:left",19.5,77.5,11.0,5.0,"◀"],["gp:right",35.5,77.5,11.0,5.0,"▶"],["gp:down",27.5,88.0,3.0,16.0,"▼"]]]];
+$('list').append(...PRESETS.map(([name, items]) => Object.assign(document.createElement('button'), {textContent:name, onclick() {
+  const l = items.map(([a, x, y, w, h, n]) => ({a, x, y, w, h, n, p:1}));
+  if (custom.includes(name)) go('c:' + name); else add(name, l, l);
+  $('layouts').close();
+}})));
+drawTabs();
+</script>
+<script>
+$('menuBtn').onclick = () => $('menu').showModal();
+['type', 'edit', 'full'].forEach(id => $(id)?.addEventListener('click', () => $('menu').close()));
+let toastTimer;
+const toast = m => { $('toast').textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').textContent = '', 6000); };
+// .mlo files are ZIP archives that hold layout.xml.
+async function layoutXml(buf) {
+  const v = new DataView(buf), u16 = o => v.getUint16(o, true), u32 = o => v.getUint32(o, true);
+  let end = buf.byteLength - 22; while (end >= 0 && u32(end) !== 0x06054b50) end--;
+  if (end < 0) throw 0;
+  for (let i = 0, o = u32(end + 16); i < u16(end + 10); i++) {
+    const name = new TextDecoder().decode(new Uint8Array(buf, o + 46, u16(o + 28)));
+    if (name === 'layout.xml') {
+      const at = u32(o + 42), data = buf.slice(at + 30 + u16(at + 26) + u16(at + 28)).slice(0, u32(o + 20));
+      if (u32(o + 24) > 1e6) throw 0;
+      if (u16(o + 10) === 0) return new TextDecoder().decode(data);
+      return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    o += 46 + u16(o + 28) + u16(o + 30) + u16(o + 32);
+  }
+  throw 0;
+}
+const PADS = 'up down left right menu view ls rs lb rb guide guide a b x y'.split(' ');
+const ARROWS = {up:'▲', down:'▼', left:'◀', right:'▶'};
+const KEYS = {40:'enter', 41:'esc', 42:'backspace', 43:'tab', 44:'space', 79:'right', 80:'left', 81:'down', 82:'up', 224:'ctrl', 225:'shift', 226:'alt', 227:'win'};
+const keyName = v => v >= 4 && v <= 29 ? String.fromCharCode(93 + v) : v >= 30 && v <= 39 ? String((v - 29) % 10) : KEYS[v];
+function convert(c) {
+  const kind = c.tagName, first = c.querySelector(':scope > downInputs > *');
+  if (kind === 'touchpad') return ['pad', 'Touchpad'];
+  if (kind === 'joystick' && c.getAttribute('type') === 'axis') return c.querySelector('xAxis')?.getAttribute('type') === '3' ? ['stick:l', 'L'] : ['stick:r', 'R'];
+  if (kind !== 'button' || !first) return;
+  const type = first.querySelector('keyType')?.textContent, v = Number(first.querySelector('value')?.textContent);
+  const label = (c.querySelector(':scope > name')?.textContent || '').trim().slice(0, 12);
+  if (first.tagName === 'x360ControllerInput') {
+    const a = type === '1' ? 'lt' : type === '2' ? 'rt' : PADS[v];
+    return a && ['gp:' + a, label || ARROWS[a] || a.toUpperCase()];
+  }
+  if (first.tagName === 'keyboardInput' && keyName(v)) return ['key:' + keyName(v), label || keyName(v).toUpperCase()];
+  if (first.tagName === 'trackPadInput' && (v === 0 || v === 2)) return v ? ['mouse:right', 'Right'] : ['mouse:left', 'Left'];
+}
+async function importFile(file) {
+  if (file.size > 5e6) throw 0;
+  const buf = await file.arrayBuffer(), title = file.name.replace(/\.[^.]+$/, '');
+  if (new Uint8Array(buf)[0] !== 80) {  // not a ZIP, so a PC Remote .json export
+    const d = JSON.parse(new TextDecoder().decode(buf)), port = d.port || d.land, land = d.land || d.port;
+    if (!valid(port) || !valid(land)) throw 0;
+    add(String(d.name || title).slice(0, 20), port, land);
+    return 0;
+  }
+  const doc = new DOMParser().parseFromString(await layoutXml(buf), 'application/xml');
+  let skipped = 0;
+  const pages = [...doc.querySelectorAll('layout > page')].map(page => {
+    const items = [];
+    for (const c of page.querySelector('controls')?.children || []) {
+      const m = convert(c), box = c.querySelector(':scope > shape');
+      const [l, t, w, h] = ['left', 'top', 'width', 'height'].map(k => Number(box?.getAttribute(k)) * 100);
+      if (!m || !box || ![l, t, w, h].every(Number.isFinite)) { skipped++; continue; }
+      const fit = n => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
+      items.push({a:m[0], n:m[1], x:fit(l + w / 2), y:fit(t + h / 2), w:fit(w), h:fit(h), p:1});
+    }
+    return {name:page.getAttribute('name'), items};
+  }).filter(p => p.items.length && valid(p.items));
+  if (!pages.length) throw 0;
+  const base = (doc.documentElement.getAttribute('name') || title).trim();
+  pages.forEach(p => add(((pages.length > 1 && p.name) || base).slice(0, 20), p.items, p.items));
+  return skipped;
+}
+$('file').onchange = async e => {
+  let skipped = 0; const failed = [];
+  for (const f of [...e.target.files]) try { skipped += await importFile(f); } catch { failed.push(f.name); }
+  e.target.value = '';
+  if (failed.length) { $('note').textContent = 'Could not import: ' + failed.join(', '); if (!$('layouts').open) $('layouts').showModal(); }
+  else toast(skipped ? `Imported. ${skipped} unsupported controls were left out.` : 'Imported.');
+};
+</script>
